@@ -61,10 +61,22 @@ jobs:
           systemd-analyze verify celestineneko.service
           test -e /usr/lib/celestineneko/libopus.so
           test -e /usr/lib/celestineneko/libsodium.so
-          sudo systemd-run --wait --pipe -p DynamicUser=yes \
-            -p LoadCredential=config.json:/etc/celestineneko/config.json \
-            -p 'Environment=CELESTINENEKO_CONFIG=%d/config.json DISCORD_TOKEN=offline-test' \
-            /usr/bin/celestineneko --check-config
+          # Exercise the installed unit (including %d expansion and sandbox), offline.
+          sudo mkdir -p /run/systemd/system/celestineneko.service.d
+          sudo tee /run/systemd/system/celestineneko.service.d/smoke.conf >/dev/null <<'EOF'
+          [Service]
+          Type=oneshot
+          Restart=no
+          Environment=DISCORD_TOKEN=offline-test
+          ExecStartPre=/usr/bin/test -r %d/config.json
+          ExecStart=
+          ExecStart=/usr/bin/celestineneko --check-config
+          EOF
+          sudo systemctl daemon-reload
+          sudo systemctl start celestineneko || {
+            sudo journalctl -u celestineneko --no-pager
+            exit 1
+          }
           sudo apt-get purge -y celestineneko
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
