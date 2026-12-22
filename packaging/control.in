@@ -1,0 +1,11 @@
+Package: celestineneko
+Version: @VERSION@
+Architecture: @ARCH@
+Section: net
+Priority: optional
+Maintainer: LuxcatStudio <162866367+Celestine-Lux@users.noreply.github.com>
+Homepage: https://github.com/LuxcatStudio/CelestineNeko
+Depends: ca-certificates, libc6 (>= 2.35), libgcc-s1, libstdc++6, libssl3 | libssl3t64, libicu72 | libicu74 | libicu76, zlib1g, libopus0, libsodium23, ffmpeg, init-system-helpers
+Recommends: yt-dlp
+Description: Discord bot with XP, guild statistics and voice commands
+ Self-contained .NET application with a systemd service and local LiteDB storage.

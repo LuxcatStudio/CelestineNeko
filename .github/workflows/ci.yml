@@ -1,0 +1,75 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore, build and test
+        run: |
+          dotnet restore tests/CelestineNeko.Tests.csproj
+          dotnet build tests -c Release --no-restore -warnaserror
+          dotnet test tests -c Release --no-build
+      - name: Build Debian package
+        run: bash packaging/build-deb.sh "${{ matrix.arch }}"
+      - name: Verify package and run offline smoke test
+        run: |
+          cd artifacts
+          sha256sum -c *.sha256
+          test "$(dpkg-deb -f ./*.deb Architecture)" = "$(dpkg --print-architecture)"
+          dpkg-deb --info ./*.deb
+          dpkg-deb -x ./*.deb unpacked
+          cmp ../config.example.json unpacked/etc/celestineneko/config.json
+          test "$(stat -c '%a' unpacked/etc/celestineneko/config.json)" = 600
+          export CELESTINENEKO_CONFIG="$PWD/unpacked/etc/celestineneko/config.json"
+          unpacked/usr/bin/celestineneko --version
+          result=0
+          unpacked/usr/bin/celestineneko --check-config || result=$?
+          test "$result" = 2
+          DISCORD_TOKEN=offline-test unpacked/usr/bin/celestineneko --check-config
+          test ! -e usersxp.db
+      - name: Install, verify service and remove
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ./artifacts/*.deb
+          systemd-analyze verify celestineneko.service
+          test -e /usr/lib/celestineneko/libopus.so
+          test -e /usr/lib/celestineneko/libsodium.so
+          sudo systemd-run --wait --pipe -p DynamicUser=yes \
+            -p LoadCredential=config.json:/etc/celestineneko/config.json \
+            -p 'Environment=CELESTINENEKO_CONFIG=%d/config.json DISCORD_TOKEN=offline-test' \
+            /usr/bin/celestineneko --check-config
+          sudo apt-get purge -y celestineneko
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: celestineneko-${{ matrix.arch }}
+          path: |
+            artifacts/*.deb
+            artifacts/*.sha256
+          if-no-files-found: error

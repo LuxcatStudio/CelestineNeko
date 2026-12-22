@@ -1,0 +1,3 @@
+*.sh text eol=lf
+packaging/* text eol=lf
+*.yml text eol=lf
