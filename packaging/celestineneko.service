@@ -1,0 +1,24 @@
+[Unit]
+Description=CelestineNeko Discord bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=celestineneko
+WorkingDirectory=/var/lib/celestineneko
+LoadCredential=config.json:/etc/celestineneko/config.json
+Environment=CELESTINENEKO_CONFIG=%d/config.json
+ExecStart=/usr/lib/celestineneko/CelestineNeko
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=10s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
